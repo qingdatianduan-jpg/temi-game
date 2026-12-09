@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ねこまんぞくシューティング</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #2c221e;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 450px;
+      height: 100%;
+      max-height: 800px;
+      background-color: #fdf3e7;
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* 上部UIバー */
+    #top-ui {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 12px 14px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(to bottom, rgba(255, 248, 240, 0.96), rgba(255, 248, 240, 0.8));
+      border-bottom: 2px solid #e6b89c;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #score-display {
+      font-size: 16px;
+      font-weight: 800;
+      color: #5c3a21;
+    }
+
+    #life-display {
+      font-size: 15px;
+      letter-spacing: 1px;
+    }
+
+    /* 現在の強化ステータスミニ表示 */
+    #status-bar {
+      position: absolute;
+      top: 48px;
+      left: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.85);
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: bold;
+      color: #5c3a21;
+      pointer-events: none;
+      z-index: 9;
+    }
+
+    /* 下部UI（チュールビームゲージ＆ボタン） */
+    #bottom-ui {
+      position: absolute;
+      bottom: 14px;
+      left: 0;
+      width: 100%;
+      padding: 0 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    #gauge-container {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.92);
+      border: 2px solid #e6b89c;
+      border-radius: 16px;
+      padding: 6px 10px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    }
+
+    #gauge-label {
+      font-size: 11px;
+      font-weight: bold;
+      color: #5c3a21;
+      margin-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #beam-gauge-bg {
+      width: 100%;
+      height: 10px;
+      background: #eed9c4;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    #beam-gauge-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #ff9f43, #ff6b81);
+      transition: width 0.15s ease-out;
+    }
+
+    #beam-btn {
+      pointer-events: auto;
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #ffffff;
+      background: #b2bec3;
+      border: 2px solid #ffffff;
+      border-radius: 18px;
+      box-shadow: 0 4px 0 #8395a7;
+      cursor: not-allowed;
+      white-space: nowrap;
+    }
+
+    #beam-btn.ready {
+      background: linear-gradient(135deg, #ff9f43, #ff4757);
+      box-shadow: 0 4px 0 #c0392b, 0 0 14px rgba(255, 107, 129, 0.8);
+      cursor: pointer;
+      animation: pulseBtn 0.9s infinite alternate;
+    }
+
+    #beam-btn.ready:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #c0392b;
+    }
+
+    @keyframes pulseBtn {
+      from { transform: scale(1); }
+      to { transform: scale(1.05); }
+    }
+
+    /* オーバーレイ画面共通 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(44, 34, 30, 0.88);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      text-align: center;
+      z-index: 30;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .title-emoji {
+      font-size: 54px;
+      margin-bottom: 10px;
+    }
+
+    .game-title {
+      font-size: 26px;
+      font-weight: 900;
+      color: #fff8f0;
+      text-shadow: 0 3px 0 #d35400;
+      margin-bottom: 14px;
+      line-height: 1.3;
+    }
+
+    .how-to-play {
+      background: rgba(255, 255, 255, 0.95);
+      color: #5c3a21;
+      padding: 14px;
+      border-radius: 16px;
+      font-size: 13px;
+      line-height: 1.65;
+      margin-bottom: 20px;
+      border: 3px solid #e6b89c;
+      text-align: left;
+      width: 100%;
+    }
+
+    .action-btn {
+      background: linear-gradient(135deg, #ff7e5f, #feb47b);
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: bold;
+      padding: 16px 42px;
+      border: 3px solid #ffffff;
+      border-radius: 50px;
+      box-shadow: 0 5px 0 #c0392b;
+      cursor: pointer;
+    }
+
+    .action-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #c0392b;
+    }
+
+    /* レベルアップ3択選択UI */
+    .levelup-title {
+      font-size: 24px;
+      font-weight: 900;
+      color: #ffeaa7;
+      text-shadow: 0 3px 0 #d35400;
+      margin-bottom: 6px;
+    }
+
+    .levelup-sub {
+      font-size: 13px;
+      color: #fff8f0;
+      margin-bottom: 16px;
+    }
+
+    #upgrade-cards {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .upgrade-card {
+      width: 100%;
+      background: #fff8f0;
+      border: 3px solid #ff9f43;
+      border-radius: 16px;
+      padding: 13px 15px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #e67e22;
+      transition: transform 0.1s;
+    }
+
+    .upgrade-card:hover {
+      background: #fff2df;
+    }
+
+    .upgrade-card:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #e67e22;
+    }
+
+    .card-icon {
+      font-size: 34px;
+      flex-shrink: 0;
+    }
+
+    .card-info {
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: #5c3a21;
+      margin-bottom: 3px;
+    }
+
+    .card-desc {
+      font-size: 12px;
+      color: #7f5539;
+      line-height: 1.4;
+    }
+
+    /* ゲームオーバー表示 */
+    .gameover-title {
+      font-size: 40px;
+      font-weight: 900;
+      color: #ff6b81;
+      text-shadow: 0 4px 0 #ffffff, 0 6px 12px rgba(0, 0, 0, 0.5);
+      margin-bottom: 16px;
+      letter-spacing: 2px;
+    }
+
+    .result-box {
+      background: #fff8f0;
+      padding: 16px 28px;
+      border-radius: 16px;
+      margin-bottom: 24px;
+      border: 3px solid #e6b89c;
+    }
+
+    .result-label {
+      font-size: 14px;
+      color: #7f5539;
+      margin-bottom: 4px;
+    }
+
+    .result-score {
+      font-size: 30px;
+      font-weight: 900;
+      color: #d35400;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- 上部UI -->
+    <div id="top-ui">
+      <div id="score-display">満足ポイント：000000</div>
+      <div id="life-display">❤❤❤❤❤❤</div>
+    </div>
+
+    <!-- 強化ステータス表示 -->
+    <div id="status-bar">
+      <span id="stat-fish">🐟️×1 (威力1)</span>
+      <span id="stat-can">🥫×0</span>
+      <span id="stat-extra"></span>
+    </div>
+
+    <!-- ゲームキャンバス -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 下部UI（チュールビーム） -->
+    <div id="bottom-ui">
+      <div id="gauge-container">
+        <div id="gauge-label">
+          <span>⚡ チュールパワー</span>
+          <span id="beam-percent">0%</span>
+        </div>
+        <div id="beam-gauge-bg">
+          <div id="beam-gauge-fill"></div>
+        </div>
+      </div>
+      <button id="beam-btn" type="button" disabled>⚡ チュールビーム</button>
+    </div>
+
+    <!-- スタート画面 -->
+    <div id="start-screen" class="overlay">
+      <div class="title-emoji">😼🐟️😀</div>
+      <h1 class="game-title">ねこまんぞく<br>シューティング</h1>
+      <div class="how-to-play">
+        👆 <b>移動＆連射</b>：画面をなぞる間お魚を連射！<br>
+        🎁 <b>1000ptごと</b>：<b>10種類の強化</b>からランダムに3つ出現！好きなものを選んでパワーアップ！<br>
+        🥫 <b>回転猫缶</b>：自分の周りを回って猫を満足＆毛玉を防御！<br>
+        ⚡ <b>必殺技</b>：ゲージ満タンで「チュールビーム」発射！
+      </div>
+      <button id="start-btn" type="button" class="action-btn">ゲームスタート</button>
+    </div>
+
+    <!-- レベルアップ3択選択画面 -->
+    <div id="levelup-screen" class="overlay hidden">
+      <div class="levelup-title">🎉 満足レベルアップ！</div>
+      <div class="levelup-sub">好きな強化を1つ選んでね！</div>
+      <div id="upgrade-cards"></div>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="title-emoji">😿</div>
+      <h2 class="gameover-title">ゲームオーバー</h2>
+      <div class="result-box">
+        <div class="result-label">最終満足ポイント</div>
+        <div id="final-score" class="result-score">000000</div>
+      </div>
+      <button id="restart-btn" type="button" class="action-btn">もういちど遊ぶ</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================
+     * 1. サウンド生成 (Web Audio API)
+     * ==========================================
+     */
+    class SoundEffect {
+      constructor() {
+        this.ctx = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(type, startFreq, endFreq, duration, volume = 0.1) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(startFreq, now);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      playShoot() { this.playTone('sine', 520, 180, 0.08, 0.06); }
+      playSatisfied() { this.playTone('triangle', 587.33, 880, 0.18, 0.12); }
+      playBossHit() { this.playTone('square', 220, 110, 0.06, 0.06); }
+      playDamage() { this.playTone('sawtooth', 150, 70, 0.25, 0.18); }
+      playChuruBeam() { this.playTone('sawtooth', 200, 960, 1.1, 0.2); }
+
+      playPowerUp() {
+        [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+          setTimeout(() => this.playTone('sine', freq, freq * 1.1, 0.2, 0.14), idx * 60);
+        });
+      }
+
+      playBossDefeat() {
+        [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+          setTimeout(() => this.playTone('triangle', freq, freq, 0.25, 0.16), idx * 80);
+        });
+      }
+    }
+
+    /**
+     * ==========================================
+     * 2. 要素の取得と状態変数
+     * ==========================================
+     */
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const lifeDisplay = document.getElementById('life-display');
+    const statFishEl = document.getElementById('stat-fish');
+    const statCanEl = document.getElementById('stat-can');
+    const statExtraEl = document.getElementById('stat-extra');
+    const beamGaugeFill = document.getElementById('beam-gauge-fill');
+    const beamPercentText = document.getElementById('beam-percent');
+    const beamBtn = document.getElementById('beam-btn');
+
+    const startScreen = document.getElementById('start-screen');
+    const levelupScreen = document.getElementById('levelup-screen');
+    const upgradeCardsContainer = document.getElementById('upgrade-cards');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const finalScoreEl = document.getElementById('final-score');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+
+    const sound = new SoundEffect();
+
+    let gameState = 'START';
+    let score = 0;
+    let nextLevelUpScore = 1000;
+    let nextBossScore = 1500;
+    let bossCount = 0;
+    let frameCount = 0;
+    let carpetOffset = 0;
+
+    const player = {
+      x: 200,
+      y: 500,
+      targetX: 200,
+      targetY: 500,
+      radius: 22,
+      life: 6,
+      maxLife: 6,
+      powerLevel: 1,        // 同時発射方向数（最大5）
+      fishDamage: 1,        // お魚の満足度（威力）
+      fireRate: 11,         // 連射間隔（最小5）
+      bulletSpeed: 10.5,    // お魚の飛ぶスピード
+      bulletSizeBonus: 0,   // お魚の当たり判定拡大（最大3段階）
+      homingLevel: 0,       // お魚の追尾レベル（最大3段階）
+      orbitCans: 0,         // 周囲を回る猫缶の数（最大4）
+      orbitAngle: 0,
+      chargeBonus: 1.0,     // チュールゲージ上昇倍率
+      beamDuration: 75,     // チュールビーム発射フレーム数
+      shootTimer: 0,
+      invincibleTimer: 0,
+      beamCharge: 0,
+      beamActiveTimer: 0,
+      isTouching: false
+    };
+
+    let bullets = [];
+    let enemies = [];
+    let enemyBullets = [];
+    let effects = [];
+
+    /**
+     * ==========================================
+     * 3. 選択式レベルアップ強化プール（全10種類）
+     * ==========================================
+     */
+    const UPGRADE_POOL = [
+      {
+        id: 'orbit_can',
+        icon: '🥫',
+        title: '回転バリア猫缶',
+        canPick: () => player.orbitCans < 4,
+        desc: () => `自分の周りを回る猫缶が1個増える（現在 ${player.orbitCans}→${player.orbitCans + 1}個）。猫を満足させ毛玉も防御！`,
+        apply: () => { player.orbitCans++; }
+      },
+      {
+        id: 'fish_damage',
+        icon: '🐠',
+        title: '高級お魚（威力アップ）',
+        canPick: () => true,
+        desc: () => `お魚の満足度が+1アップ（現在 威力${player.fishDamage}→${player.fishDamage + 1}）。ボス猫を素早く満足させる！`,
+        apply: () => { player.fishDamage++; }
+      },
+      {
+        id: 'multi_shot',
+        icon: '🌿',
+        title: '猫じゃらし（方向アップ）',
+        canPick: () => player.powerLevel < 5,
+        desc: () => `一度に投げるお魚の方向が増える（現在 ${player.powerLevel}→${player.powerLevel + 1}方向）。`,
+        apply: () => { player.powerLevel++; }
+      },
+      {
+        id: 'rapid_fire',
+        icon: '⚡',
+        title: '高速投げ（連射速度アップ）',
+        canPick: () => player.fireRate > 5,
+        desc: () => 'お魚を投げる間隔が短くなり、弾幕が濃くなる！',
+        apply: () => { player.fireRate = Math.max(5, player.fireRate - 2); }
+      },
+      {
+        id: 'bullet_speed',
+        icon: '🚀',
+        title: 'ジェットお魚（弾速アップ）',
+        canPick: () => player.bulletSpeed < 18,
+        desc: () => '投げたお魚のスピードが速くなり、狙った猫に素早く当たる！',
+        apply: () => { player.bulletSpeed += 2.5; }
+      },
+      {
+        id: 'big_fish',
+        icon: '🍣',
+        title: '特大サイズお魚（判定拡大）',
+        canPick: () => player.bulletSizeBonus < 3,
+        desc: () => `お魚が巨大化して当たり判定が広がる（Lv.${player.bulletSizeBonus}→${player.bulletSizeBonus + 1}）！`,
+        apply: () => { player.bulletSizeBonus++; }
+      },
+      {
+        id: 'homing_fish',
+        icon: '🧲',
+        title: 'お魚マグネット（自動追尾）',
+        canPick: () => player.homingLevel < 3,
+        desc: () => `投げたお魚が近くの猫に向かって少し曲がって追尾する（Lv.${player.homingLevel}→${player.homingLevel + 1}）！`,
+        apply: () => { player.homingLevel++; }
+      },
+      {
+        id: 'heal_life',
+        icon: '💖',
+        title: 'マタタビミルク（回復）',
+        canPick: () => true,
+        desc: () => player.life < player.maxLife
+          ? '体力を2回復する！'
+          : '最大ライフが1増えて全回復する！',
+        apply: () => {
+          if (player.life < player.maxLife) {
+            player.life = Math.min(player.maxLife, player.life + 2);
+          } else {
+            player.maxLife = Math.min(10, player.maxLife + 1);
+            player.life = player.maxLife;
+          }
+        }
+      },
+      {
+        id: 'churu_boost',
+        icon: '🔋',
+        title: 'チュール濃縮パック',
+        canPick: () => player.chargeBonus < 2.2,
+        desc: () => '必殺「チュールビーム」のゲージが30%溜まりやすくなる！',
+        apply: () => { player.chargeBonus += 0.3; }
+      },
+      {
+        id: 'beam_extend',
+        icon: '🌟',
+        title: '黄金チュール（ビーム延長）',
+        canPick: () => player.beamDuration < 150,
+        desc: () => '必殺「チュールビーム」の発射時間が長くなる！',
+        apply: () => { player.beamDuration += 25; }
+      }
+    ];
+
+    function openLevelUpSelection() {
+      gameState = 'LEVELUP';
+      player.isTouching = false;
+      sound.playPowerUp();
+
+      const available = UPGRADE_POOL.filter(u => u.canPick());
+      const shuffled = available.sort(() => Math.random() - 0.5);
+      const choices = shuffled.slice(0, 3);
+
+      upgradeCardsContainer.innerHTML = '';
+      choices.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'upgrade-card';
+        btn.innerHTML = `
+          <div class="card-icon">${item.icon}</div>
+          <div class="card-info">
+            <div class="card-title">${item.title}</div>
+            <div class="card-desc">${item.desc()}</div>
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          sound.init();
+          item.apply();
+          sound.playSatisfied();
+          updateUI();
+          addFloatingText(player.x, player.y - 35, `✨ ${item.title}！`, '#2ed573', 18);
+          levelupScreen.classList.add('hidden');
+          gameState = 'PLAYING';
+        });
+        upgradeCardsContainer.appendChild(btn);
+      });
+
+      levelupScreen.classList.remove('hidden');
+    }
+
+    /**
+     * ==========================================
+     * 4. 画面リサイズ・UI更新
+     * ==========================================
+     */
+    function resizeCanvas() {
+      const wrapper = document.getElementById('game-wrapper');
+      canvas.width = wrapper.clientWidth;
+      canvas.height = wrapper.clientHeight;
+      if (gameState === 'START') {
+        player.x = canvas.width / 2;
+        player.y = canvas.height * 0.76;
+        player.targetX = player.x;
+        player.targetY = player.y;
+      }
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function updateUI() {
+      scoreDisplay.textContent = `満足ポイント：${String(score).padStart(6, '0')}`;
+      const hearts = '❤'.repeat(Math.max(0, player.life)) + '🤍'.repeat(Math.max(0, player.maxLife - player.life));
+      lifeDisplay.textContent = hearts;
+
+      const fishIcon = player.fishDamage >= 2 ? '🐠' : '🐟️';
+      statFishEl.textContent = `${fishIcon}×${player.powerLevel} (威力${player.fishDamage})`;
+      statCanEl.textContent = `🥫×${player.orbitCans}`;
+
+      const extras = [];
+      if (player.homingLevel > 0) extras.push(`🧲Lv.${player.homingLevel}`);
+      if (player.bulletSizeBonus > 0) extras.push(`🍣Lv.${player.bulletSizeBonus}`);
+      statExtraEl.textContent = extras.join(' ');
+
+      const pct = Math.min(100, Math.floor(player.beamCharge));
+      beamGaugeFill.style.width = `${pct}%`;
+      beamPercentText.textContent = `${pct}%`;
+
+      if (pct >= 100) {
+        beamBtn.disabled = false;
+        beamBtn.classList.add('ready');
+      } else {
+        beamBtn.disabled = true;
+        beamBtn.classList.remove('ready');
+      }
+    }
+
+    /**
+     * ==========================================
+     * 5. プレイヤー操作
+     * ==========================================
+     */
+    function updateTargetFromClientXY(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top - 55;
+      const margin = 24;
+      player.targetX = Math.max(margin, Math.min(canvas.width - margin, x));
+      player.targetY = Math.max(75, Math.min(canvas.height - 85, y));
+    }
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (gameState !== 'PLAYING') return;
+      e.preventDefault();
+      sound.init();
+      player.isTouching = true;
+      if (e.touches.length > 0) updateTargetFromClientXY(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (gameState !== 'PLAYING') return;
+      e.preventDefault();
+      if (e.touches.length > 0) updateTargetFromClientXY(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      if (e.touches.length === 0) player.isTouching = false;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (gameState !== 'PLAYING') return;
+      sound.init();
+      player.isTouching = true;
+      updateTargetFromClientXY(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (gameState === 'PLAYING' && player.isTouching) {
+        updateTargetFromClientXY(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('mouseup', () => { player.isTouching = false; });
+
+    beamBtn.addEventListener('click', () => {
+      sound.init();
+      if (gameState === 'PLAYING' && player.beamCharge >= 100) {
+        player.beamCharge = 0;
+        player.beamActiveTimer = player.beamDuration;
+        sound.playChuruBeam();
+        updateUI();
+        addFloatingText(player.x, player.y - 45, '⚡ 必殺！チュールビーム！！', '#ff9f43', 22);
+      }
+    });
+
+    function startGame() {
+      sound.init();
+      resizeCanvas();
+
+      score = 0;
+      nextLevelUpScore = 1000;
+      nextBossScore = 1500;
+      bossCount = 0;
+      frameCount = 0;
+
+      player.x = canvas.width / 2;
+      player.y = canvas.height * 0.76;
+      player.targetX = player.x;
+      player.targetY = player.y;
+      player.life = 6;
+      player.maxLife = 6;
+      player.powerLevel = 1;
+      player.fishDamage = 1;
+      player.fireRate = 11;
+      player.bulletSpeed = 10.5;
+      player.bulletSizeBonus = 0;
+      player.homingLevel = 0;
+      player.orbitCans = 0;
+      player.orbitAngle = 0;
+      player.chargeBonus = 1.0;
+      player.beamDuration = 75;
+      player.shootTimer = 0;
+      player.invincibleTimer = 0;
+      player.beamCharge = 0;
+      player.beamActiveTimer = 0;
+      player.isTouching = false;
+
+      bullets = [];
+      enemies = [];
+      enemyBullets = [];
+      effects = [];
+
+      updateUI();
+      startScreen.classList.add('hidden');
+      levelupScreen.classList.add('hidden');
+      gameoverScreen.classList.add('hidden');
+      gameState = 'PLAYING';
+    }
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    function triggerGameOver() {
+      gameState = 'GAMEOVER';
+      player.isTouching = false;
+      finalScoreEl.textContent = String(score).padStart(6, '0');
+      gameoverScreen.classList.remove('hidden');
+    }
+
+    /**
+     * ==========================================
+     * 6. 攻撃・敵生成ロジック
+     * ==========================================
+     */
+    function fireFish() {
+      sound.playShoot();
+      const speed = player.bulletSpeed;
+      const angles = [];
+
+      if (player.powerLevel === 1) angles.push(0);
+      else if (player.powerLevel === 2) angles.push(-0.08, 0.08);
+      else if (player.powerLevel === 3) angles.push(-0.15, 0, 0.15);
+      else if (player.powerLevel === 4) angles.push(-0.22, -0.07, 0.07, 0.22);
+      else angles.push(-0.28, -0.14, 0, 0.14, 0.28);
+
+      const baseRadius = player.fishDamage >= 2 ? 15 : 12;
+      const radius = baseRadius + player.bulletSizeBonus * 5;
+
+      angles.forEach(angle => {
+        bullets.push({
+          x: player.x,
+          y: player.y - 20,
+          vx: Math.sin(angle) * speed,
+          vy: -Math.cos(angle) * speed,
+          speed: speed,
+          damage: player.fishDamage,
+          radius: radius,
+          sizeBonus: player.bulletSizeBonus
+        });
+      });
+    }
+
+    function spawnNormalCat() {
+      const margin = 35;
+      const x = margin + Math.random() * (canvas.width - margin * 2);
+      const hp = score >= 4000 && Math.random() < 0.35 ? 2 : 1;
+      const speed = 1.9 + Math.min(2.0, score / 8000);
+
+      enemies.push({
+        type: 'normal',
+        emoji: hp >= 2 ? '😺' : '😼',
+        x: x,
+        y: 45,
+        radius: 20,
+        hp: hp,
+        maxHp: hp,
+        speed: speed,
+        points: 100
+      });
+    }
+
+    function spawnBossCat() {
+      if (enemies.some(e => e.type === 'boss')) return;
+      bossCount++;
+      const bossHp = 15 + (bossCount - 1) * 10;
+      enemies.push({
+        type: 'boss',
+        emoji: '😾',
+        x: canvas.width / 2,
+        y: 35,
+        targetY: 145,
+        radius: 44,
+        hp: bossHp,
+        maxHp: bossHp,
+        vx: (Math.random() < 0.5 ? 1 : -1) * (1.8 + bossCount * 0.2),
+        vy: 1.5,
+        attackTimer: 60,
+        points: 1000
+      });
+      addFloatingText(canvas.width / 2, canvas.height * 0.3, `⚠️ ボス猫 Lv.${bossCount} があらわれた！`, '#ff4757', 20);
+    }
+
+    function addFloatingText(x, y, text, color = '#ff6b81', size = 18) {
+      effects.push({ x, y, text, color, size, life: 55, maxLife: 55 });
+    }
+
+    function handleEnemySatisfied(e) {
+      score += e.points;
+      const baseCharge = e.type === 'boss' ? 40 : 8;
+      player.beamCharge = Math.min(100, player.beamCharge + baseCharge * player.chargeBonus);
+      updateUI();
+
+      if (e.type === 'boss') {
+        sound.playBossDefeat();
+        addFloatingText(e.x, e.y, '😻 大満足！+1000', '#ff9f43', 24);
+      } else {
+        sound.playSatisfied();
+        addFloatingText(e.x, e.y, '😻 +100', '#ff6b81', 18);
+      }
+
+      if (score >= nextBossScore) {
+        spawnBossCat();
+        nextBossScore += 2500;
+      }
+
+      if (score >= nextLevelUpScore) {
+        nextLevelUpScore += 1000;
+        openLevelUpSelection();
+      }
+    }
+
+    /**
+     * ==========================================
+     * 7. ゲーム更新ループ
+     * ==========================================
+     */
+    function update() {
+      carpetOffset = (carpetOffset + 1.2) % 80;
+
+      if (gameState !== 'PLAYING') return;
+
+      frameCount++;
+
+      player.x += (player.targetX - player.x) * 0.35;
+      player.y += (player.targetY - player.y) * 0.35;
+
+      if (player.invincibleTimer > 0) player.invincibleTimer--;
+
+      // 周囲を回る猫缶の処理
+      if (player.orbitCans > 0) {
+        player.orbitAngle += 0.065;
+        const orbitRadius = 52;
+
+        for (let c = 0; c < player.orbitCans; c++) {
+          const angle = player.orbitAngle + (c * Math.PI * 2) / player.orbitCans;
+          const canX = player.x + Math.cos(angle) * orbitRadius;
+          const canY = player.y + Math.sin(angle) * orbitRadius;
+
+          for (let i = enemyBullets.length - 1; i >= 0; i--) {
+            const eb = enemyBullets[i];
+            if (Math.hypot(eb.x - canX, eb.y - canY) < 16 + eb.radius) {
+              enemyBullets.splice(i, 1);
+              addFloatingText(canX, canY, '🥫ガード！', '#ffa502', 13);
+            }
+          }
+
+          for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            if (Math.hypot(e.x - canX, e.y - canY) < 16 + e.radius) {
+              if (e.type === 'normal') {
+                e.hp -= 1;
+                if (e.hp <= 0) {
+                  enemies.splice(i, 1);
+                  handleEnemySatisfied(e);
+                  if (gameState !== 'PLAYING') return;
+                }
+              } else if (frameCount % 12 === 0) {
+                e.hp -= 1;
+                sound.playBossHit();
+                if (e.hp <= 0) {
+                  enemies.splice(i, 1);
+                  handleEnemySatisfied(e);
+                  if (gameState !== 'PLAYING') return;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // チュールビーム処理
+      if (player.beamActiveTimer > 0) {
+        player.beamActiveTimer--;
+        const beamHalfWidth = 36;
+
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+          const eb = enemyBullets[i];
+          if (Math.abs(eb.x - player.x) < beamHalfWidth + eb.radius && eb.y < player.y) {
+            enemyBullets.splice(i, 1);
+          }
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          if (Math.abs(e.x - player.x) < beamHalfWidth + e.radius && e.y < player.y) {
+            if (player.beamActiveTimer % 3 === 0) {
+              e.hp -= 2;
+              if (e.hp <= 0) {
+                enemies.splice(i, 1);
+                handleEnemySatisfied(e);
+                if (gameState !== 'PLAYING') return;
+              } else {
+                sound.playBossHit();
+              }
+            }
+          }
+        }
+      }
+
+      // オート連射
+      if (player.isTouching) {
+        player.shootTimer--;
+        if (player.shootTimer <= 0) {
+          fireFish();
+          player.shootTimer = player.fireRate;
+        }
+      } else {
+        player.shootTimer = 0;
+      }
+
+      // お魚の移動（ホーミング追尾対応）
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+
+        if (player.homingLevel > 0 && enemies.length > 0) {
+          let nearest = null;
+          let minDist = 260;
+          for (const e of enemies) {
+            if (e.y < b.y + 20) {
+              const d = Math.hypot(e.x - b.x, e.y - b.y);
+              if (d < minDist) {
+                minDist = d;
+                nearest = e;
+              }
+            }
+          }
+          if (nearest) {
+            const targetAngle = Math.atan2(nearest.y - b.y, nearest.x - b.x);
+            const currentAngle = Math.atan2(b.vy, b.vx);
+            let diff = targetAngle - currentAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const turnSpeed = 0.045 * player.homingLevel;
+            const newAngle = currentAngle + Math.max(-turnSpeed, Math.min(turnSpeed, diff));
+            b.vx = Math.cos(newAngle) * b.speed;
+            b.vy = Math.sin(newAngle) * b.speed;
+          }
+        }
+
+        b.x += b.vx;
+        b.y += b.vy;
+        if (b.y < 30 || b.x < -30 || b.x > canvas.width + 30) {
+          bullets.splice(i, 1);
+        }
+      }
+
+      // 雑魚猫出現
+      const spawnInterval = Math.max(26, 58 - Math.floor(score / 1000) * 3);
+      if (frameCount % spawnInterval === 0) spawnNormalCat();
+
+      // 猫の移動＆当たり判定
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+
+        if (e.type === 'boss') {
+          if (e.y < e.targetY) {
+            e.y += e.vy;
+          } else {
+            e.x += e.vx;
+            e.y = e.targetY + Math.sin(frameCount * 0.05) * 22;
+            const bossMargin = 55;
+            if (e.x < bossMargin) { e.x = bossMargin; e.vx = Math.abs(e.vx); }
+            else if (e.x > canvas.width - bossMargin) { e.x = canvas.width - bossMargin; e.vx = -Math.abs(e.vx); }
+          }
+
+          e.attackTimer--;
+          if (e.attackTimer <= 0) {
+            const angle = Math.atan2(player.y - e.y, player.x - e.x);
+            enemyBullets.push({
+              x: e.x,
+              y: e.y + 30,
+              vx: Math.cos(angle) * 3.8,
+              vy: Math.sin(angle) * 3.8,
+              radius: 13
+            });
+            e.attackTimer = Math.max(45, 85 - bossCount * 5);
+          }
+        } else {
+          const dx = player.x - e.x;
+          const dy = player.y - e.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0) {
+            e.x += (dx / dist) * e.speed;
+            e.y += (dy / dist) * e.speed;
+          }
+        }
+
+        let enemyDefeated = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.radius) {
+            bullets.splice(j, 1);
+            e.hp -= b.damage;
+
+            if (e.hp <= 0) {
+              enemyDefeated = true;
+              enemies.splice(i, 1);
+              handleEnemySatisfied(e);
+              if (gameState !== 'PLAYING') return;
+              break;
+            } else {
+              sound.playBossHit();
+              addFloatingText(b.x, b.y - 10, `-${b.damage}`, '#ffa502', 14);
+            }
+          }
+        }
+
+        if (enemyDefeated) continue;
+
+        if (Math.hypot(e.x - player.x, e.y - player.y) < e.radius + player.radius - 6) {
+          if (player.invincibleTimer <= 0) {
+            player.life -= 1;
+            player.invincibleTimer = 60;
+            sound.playDamage();
+            updateUI();
+            addFloatingText(player.x, player.y - 30, '💦 構って攻撃！-1', '#ff4757', 18);
+
+            if (e.type === 'normal') enemies.splice(i, 1);
+            if (player.life <= 0) { triggerGameOver(); return; }
+          }
+        }
+      }
+
+      // 毛玉の更新
+      for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.x += eb.vx;
+        eb.y += eb.vy;
+
+        if (eb.y > canvas.height + 20 || eb.x < -20 || eb.x > canvas.width + 20) {
+          enemyBullets.splice(i, 1);
+          continue;
+        }
+
+        if (Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + player.radius - 6) {
+          enemyBullets.splice(i, 1);
+          if (player.invincibleTimer <= 0) {
+            player.life -= 1;
+            player.invincibleTimer = 60;
+            sound.playDamage();
+            updateUI();
+            addFloatingText(player.x, player.y - 30, '🧶 毛玉が当たった！-1', '#ff4757', 18);
+            if (player.life <= 0) { triggerGameOver(); return; }
+          }
+        }
+      }
+
+      for (let i = effects.length - 1; i >= 0; i--) {
+        effects[i].y -= 1.0;
+        effects[i].life--;
+        if (effects[i].life <= 0) effects.splice(i, 1);
+      }
+    }
+
+    /**
+     * ==========================================
+     * 8. 描画処理
+     * ==========================================
+     */
+    function drawCarpetBackground() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = '#fdf3e7';
+      ctx.fillRect(0, 0, w, h);
+
+      const tileSize = 40;
+      for (let y = -tileSize * 2; y < h + tileSize * 2; y += tileSize) {
+        const drawY = y + carpetOffset;
+        const rowIndex = Math.floor(y / tileSize);
+        for (let x = 0; x < w; x += tileSize) {
+          const colIndex = Math.floor(x / tileSize);
+          ctx.fillStyle = (rowIndex + colIndex) % 2 === 0
+            ? 'rgba(248, 215, 218, 0.45)'
+            : 'rgba(243, 229, 208, 0.55)';
+          ctx.fillRect(x, drawY, tileSize, tileSize);
+        }
+      }
+
+      const borderWidth = 14;
+      ctx.fillStyle = '#e6b89c';
+      ctx.fillRect(0, 0, borderWidth, h);
+      ctx.fillRect(w - borderWidth, 0, borderWidth, h);
+
+      ctx.strokeStyle = '#fff8f0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.dashOffset = -carpetOffset;
+      ctx.beginPath();
+      ctx.moveTo(borderWidth - 4, 0);
+      ctx.lineTo(borderWidth - 4, h);
+      ctx.moveTo(w - borderWidth + 4, 0);
+      ctx.lineTo(w - borderWidth + 4, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function draw() {
+      drawCarpetBackground();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (player.beamActiveTimer > 0) {
+        const pulse = Math.sin(frameCount * 0.8) * 6;
+        const outerWidth = 68 + pulse;
+        const innerWidth = 32 + pulse * 0.5;
+
+        ctx.fillStyle = 'rgba(255, 195, 18, 0.45)';
+        ctx.fillRect(player.x - outerWidth / 2, 0, outerWidth, player.y);
+
+        ctx.fillStyle = 'rgba(255, 250, 210, 0.9)';
+        ctx.fillRect(player.x - innerWidth / 2, 0, innerWidth, player.y);
+      }
+
+      bullets.forEach(b => {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(-Math.PI / 4);
+        const fontSize = (b.damage >= 2 ? 28 : 24) + b.sizeBonus * 7;
+        ctx.font = `${fontSize}px sans-serif`;
+        ctx.fillText(b.damage >= 2 ? '🐠' : '🐟️', 0, 0);
+        ctx.restore();
+      });
+
+      ctx.font = '26px sans-serif';
+      enemyBullets.forEach(eb => {
+        ctx.save();
+        ctx.translate(eb.x, eb.y);
+        ctx.rotate(frameCount * 0.15);
+        ctx.fillText('🧶', 0, 0);
+        ctx.restore();
+      });
+
+      enemies.forEach(e => {
+        if (e.type === 'boss') {
+          ctx.font = '84px sans-serif';
+          ctx.fillText(e.emoji, e.x, e.y);
+
+          const barWidth = 86;
+          const barHeight = 10;
+          const barX = e.x - barWidth / 2;
+          const barY = e.y - 56;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
+          ctx.fillStyle = '#ff4757';
+          ctx.fillRect(barX, barY, barWidth * Math.max(0, e.hp / e.maxHp), barHeight);
+        } else {
+          ctx.font = '40px sans-serif';
+          ctx.fillText(e.emoji, e.x, e.y);
+        }
+      });
+
+      if (player.orbitCans > 0) {
+        const orbitRadius = 52;
+        ctx.font = '26px sans-serif';
+        for (let c = 0; c < player.orbitCans; c++) {
+          const angle = player.orbitAngle + (c * Math.PI * 2) / player.orbitCans;
+          const canX = player.x + Math.cos(angle) * orbitRadius;
+          const canY = player.y + Math.sin(angle) * orbitRadius;
+          ctx.fillText('🥫', canX, canY);
+        }
+      }
+
+      if (player.invincibleTimer <= 0 || Math.floor(player.invincibleTimer / 4) % 2 === 0) {
+        ctx.beginPath();
+        ctx.ellipse(player.x, player.y + 18, 18, 7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+        ctx.fill();
+
+        ctx.font = '42px sans-serif';
+        ctx.fillText('😀', player.x, player.y);
+      }
+
+      effects.forEach(eff => {
+        const alpha = Math.max(0, eff.life / eff.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = `bold ${eff.size}px sans-serif`;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.strokeText(eff.text, eff.x, eff.y);
+        ctx.fillStyle = eff.color;
+        ctx.fillText(eff.text, eff.x, eff.y);
+        ctx.restore();
+      });
+    }
+
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    resizeCanvas();
+    updateUI();
+    gameLoop();
+  </script>
+</body>
+</html>
